@@ -7,7 +7,8 @@
 @media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mu:#999;--card:#222;--dn:#ff6b5e;--vol:#5c6670}}
 body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
 h1{font-size:20px;margin:0 0 4px}.mu{color:var(--mu);font-size:13px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.top{position:sticky;top:0;z-index:10;background:var(--bg);margin:-16px -16px 12px;padding:12px 16px 8px;border-bottom:1px solid var(--card)}
+.bar{margin:10px 0 8px;display:flex;gap:8px;flex-wrap:wrap}
 input,select{padding:8px;border-radius:8px;border:1px solid var(--mu);background:var(--card);color:var(--fg)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
 .card{background:var(--card);border-radius:12px;padding:12px}
@@ -18,13 +19,13 @@ svg.ch{width:100%;height:auto;display:block;margin-top:6px;touch-action:pan-y;cu
 .tx{font:9px system-ui,sans-serif;fill:var(--mu)}.gl{stroke:var(--mu);stroke-opacity:.25;stroke-width:.5}
 .ro{font-size:12.5px;min-height:34px;margin-top:4px;font-variant-numeric:tabular-nums}
 </style></head><body>
-<h1>Wzrost wolumenu po spadku ceny</h1>
+<header class="top"><h1>Wzrost wolumenu po spadku ceny</h1>
 <div class="mu">USA · przychód &gt; 2 mld USD · spadek &gt; 20% w 10 sesji · wolumen ≥ 2× średnia 50 dni · interwał dzienny, 2 lata</div>
 <div class="bar"><input id="q" placeholder="Szukaj tickera/nazwy">
 <select id="s"><option value="date">Najnowsze</option><option value="vol_ratio">Wolumen ×</option><option value="drop_pct">Największy spadek</option></select>
 <select id="vf"></select>
 <input type="file" id="f" accept=".json"></div>
-<div class="mu" id="m">Ładowanie results.json…</div><div class="grid" id="g"></div>
+<div class="mu" id="m">Ładowanie results.json…</div></header><div class="grid" id="g"></div>
 <script>
 let E=[];
 const $=id=>document.getElementById(id);
