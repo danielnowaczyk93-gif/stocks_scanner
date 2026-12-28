@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wolumen po spadku ceny – skaner dzienny</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mu:#666;--card:#f5f5f4;--up:#1a7f4b;--dn:#c0392b;--vol:#9aa5b1}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mu:#999;--card:#222;--up:#4cc38a;--dn:#ff6b5e;--vol:#5c6670}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 4px}.mu{color:var(--mu);font-size:13px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+input,select{padding:8px;border-radius:8px;border:1px solid var(--mu);background:var(--card);color:var(--fg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border-radius:12px;padding:12px}
+.h{display:flex;justify-content:space-between;align-items:baseline}
+.t{font-weight:700;font-size:17px}.dn{color:var(--dn)}button.r{padding:6px 12px;border-radius:8px;border:1px solid var(--dn);background:none;color:var(--dn);cursor:pointer;margin-left:8px}svg{width:100%;height:150px;display:block;margin-top:6px}
+</style></head><body>
+<h1>Wzrost wolumenu po spadku ceny</h1>
+<div class="mu">USA · przychód &gt; 2 mld USD · spadek &gt; 20% w 10 sesji · wolumen ≥ 2× średnia 50 dni · interwał dzienny, 2 lata</div>
+<div class="bar"><input id="q" placeholder="Szukaj tickera/nazwy">
+<select id="s"><option value="date">Najnowsze</option><option value="vol_ratio">Wolumen ×</option><option value="drop_pct">Największy spadek</option></select>
+<input type="file" id="f" accept=".json"></div>
+<div class="mu" id="m">Ładowanie results.json…</div><div class="grid" id="g"></div>
+<script>
+let E=[];
+const $=id=>document.getElementById(id);
+function actionsUrl(){const h=location.hostname,p=location.pathname.split('/')[1];
+ return h.endsWith('.github.io')&&p?`https://github.com/${h.split('.')[0]}/${p}/actions/workflows/scan.yml`:null}
+function load(j){E=j.events;const pct=j.coverage_pct??100;
+ $('m').innerHTML=`Zdarzeń: ${j.count} · dane z ${j.generated} · realizacja: <b>${pct}%</b>${j.total?` (${j.total-(j.failed||[]).length} z ${j.total} spółek)`:''}`;
+ if(pct<100){const u=actionsUrl();$('m').innerHTML+=u?` <button class="r" onclick="window.open('${u}','_blank')">Ponów</button> <span class="mu">(na stronie GitHub: Run workflow → retry = 1)</span>`:' · brakujące spółki: uruchom ponownie skaner z RETRY=1';}
+ draw()}
+fetch('results.json').then(r=>r.json()).then(load).catch(()=>$('m').textContent='Wybierz plik results.json (wygenerowany przez scanner.py).');
+$('f').onchange=e=>e.target.files[0].text().then(t=>load(JSON.parse(t)));
+$('q').oninput=$('s').onchange=draw;
+function chart(e){
+ const c=e.close_series,v=e.volume_series,n=c.length,W=300,H=150,ph=100;
+ const mn=Math.min(...c),mx=Math.max(...c),mv=Math.max(...v),x=i=>i*W/(n-1);
+ const y=p=>ph-(p-mn)/(mx-mn||1)*(ph-6)-2;
+ const bars=v.map((a,i)=>`<rect x="${x(i)-1}" y="${H-a/mv*45}" width="2.4" height="${a/mv*45}" fill="${i==e.event_index?'var(--dn)':'var(--vol)'}"/>`).join('');
+ const pts=c.map((p,i)=>`${x(i)},${y(p)}`).join(' ');
+ return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--fg)" stroke-width="1.5"/>${bars}<line x1="${x(e.event_index)}" x2="${x(e.event_index)}" y1="0" y2="${H}" stroke="var(--dn)" stroke-dasharray="3"/></svg>`}
+function draw(){
+ const q=$('q').value.toLowerCase(),k=$('s').value;
+ const r=E.filter(e=>(e.ticker+e.name).toLowerCase().includes(q)).sort((a,b)=>k=='date'?b.date.localeCompare(a.date):k=='drop_pct'?a.drop_pct-b.drop_pct:b.vol_ratio-a.vol_ratio);
+ $('g').innerHTML=r.map(e=>`<div class="card"><div class="h"><span class="t"><a style="color:inherit" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=${e.ticker}&interval=D">${e.ticker}</a></span><span class="mu">${e.date}</span></div>
+ <div class="mu">${e.name}</div><div><span class="dn">${e.drop_pct}%</span> w 10 sesji · wolumen <b>${e.vol_ratio}×</b></div>${chart(e)}</div>`).join('')}
+</script></body></html>
