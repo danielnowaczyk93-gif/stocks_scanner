@@ -6,6 +6,7 @@ import io, os, json, time, datetime as dt
 import pandas as pd, yfinance as yf
 
 DROP, WINDOW, VOL_MULT, MIN_REV = -0.20, 10, 2.0, 2_000_000_000
+REV_BUDGET = int(os.environ.get('REV_BUDGET', 2400))  # sek. na sprawdzanie przychodow w jednym przebiegu
 
 def universe():
     """S&P 500/400/600 (Wikipedia) + filtr przychodu > 2 mld USD. Zwraca (df, nieznane)."""
@@ -21,34 +22,37 @@ def universe():
                                   'description': t.iloc[:, 1].astype(str)}))
     df = pd.concat(rows).drop_duplicates('ticker')
     cache = json.load(open('revenue_cache.json')) if os.path.exists('revenue_cache.json') else {}
+    t0 = time.time()
     def rev(t):
-        if t in cache: return
-        try:
-            v = yf.Ticker(t.replace('.', '-')).info.get('totalRevenue')
-            if v is not None: cache[t] = v
-        except Exception:
-            pass
-    with ThreadPoolExecutor(8) as ex: list(ex.map(rev, df['ticker']))
+        if t in cache or time.time() - t0 > REV_BUDGET: return
+        for k in range(3):
+            try:
+                info = yf.Ticker(t.replace('.', '-')).info
+                if info: cache[t] = info.get('totalRevenue') or 0; return
+            except Exception:
+                pass
+            time.sleep(3 * (k + 1))
+    with ThreadPoolExecutor(3) as ex: list(ex.map(rev, df['ticker']))
     json.dump(cache, open('revenue_cache.json', 'w'))
     unknown = [t for t in df['ticker'] if t not in cache]
     return df[df['ticker'].map(cache).fillna(0) > MIN_REV], unknown
 
 def scan(tickers, names):
     out, failed = [], []
-    for i in range(0, len(tickers), 100):
-        batch = tickers[i:i+100]
+    def run(batch):
+        bad = []
         try:
             data = yf.download([t.replace('.', '-') for t in batch], period='2y',
                                interval='1d', group_by='ticker', auto_adjust=False,
-                               progress=False, threads=True)
+                               progress=False, threads=False)
         except Exception:
-            failed += batch; continue
+            return list(batch)
         for t in batch:
             try:
                 d = data[t.replace('.', '-')].dropna(subset=['Close', 'Volume'])
             except KeyError:
-                failed.append(t); continue
-            if d.empty: failed.append(t); continue
+                bad.append(t); continue
+            if d.empty: bad.append(t); continue
             if len(d) < 80: continue
             c, v = d['Close'], d['Volume']
             drop = c / c.shift(WINDOW) - 1
@@ -68,7 +72,14 @@ def scan(tickers, names):
                     dates=[str(x.date()) for x in s.index],
                     close_series=[round(float(x), 2) for x in s['Close']],
                     volume_series=[int(x) for x in s['Volume']]))
-        time.sleep(1)
+        return bad
+    for i in range(0, len(tickers), 25):
+        bad = run(tickers[i:i+25])
+        if bad:                      # jedno ponowienie po przerwie (limity Yahoo)
+            time.sleep(10); bad = run(bad)
+        failed += bad
+        print(f'{min(i+25, len(tickers))}/{len(tickers)}', flush=True)
+        time.sleep(2)
     return out, failed
 
 if __name__ == '__main__':
@@ -87,7 +98,7 @@ if __name__ == '__main__':
     failed += unknown
     res = sorted(events.values(), key=lambda r: r['date'], reverse=True)
     pct = round(100 * (total - len(failed)) / total, 1) if total else 0
-    json.dump(dict(generated=str(dt.date.today()), count=len(res), total=total,
+    json.dump(dict(generated=dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), count=len(res), total=total,
                    coverage_pct=pct, failed=failed, events=res),
               open('results.json', 'w'), ensure_ascii=False)
     print(f'Realizacja: {pct}% | zdarzen: {len(res)} | bledow: {len(failed)}')
