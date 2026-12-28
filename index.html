@@ -3,45 +3,76 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Wolumen po spadku ceny – skaner dzienny</title>
 <style>
-:root{--bg:#fff;--fg:#1a1a1a;--mu:#666;--card:#f5f5f4;--up:#1a7f4b;--dn:#c0392b;--vol:#9aa5b1}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mu:#999;--card:#222;--up:#4cc38a;--dn:#ff6b5e;--vol:#5c6670}}
+:root{--bg:#fff;--fg:#1a1a1a;--mu:#666;--card:#f5f5f4;--dn:#c0392b;--vol:#9aa5b1}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mu:#999;--card:#222;--dn:#ff6b5e;--vol:#5c6670}}
 body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
 h1{font-size:20px;margin:0 0 4px}.mu{color:var(--mu);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 input,select{padding:8px;border-radius:8px;border:1px solid var(--mu);background:var(--card);color:var(--fg)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
 .card{background:var(--card);border-radius:12px;padding:12px}
 .h{display:flex;justify-content:space-between;align-items:baseline}
-.t{font-weight:700;font-size:17px}.dn{color:var(--dn)}button.r{padding:6px 12px;border-radius:8px;border:1px solid var(--dn);background:none;color:var(--dn);cursor:pointer;margin-left:8px}svg{width:100%;height:150px;display:block;margin-top:6px}
+.t{font-weight:700;font-size:17px}.dn{color:var(--dn)}
+button.r{padding:6px 12px;border-radius:8px;border:1px solid var(--dn);background:none;color:var(--dn);cursor:pointer;margin-left:8px}
+svg.ch{width:100%;height:auto;display:block;margin-top:6px;touch-action:pan-y;cursor:crosshair}
+.tx{font:9px system-ui,sans-serif;fill:var(--mu)}.gl{stroke:var(--mu);stroke-opacity:.25;stroke-width:.5}
+.ro{font-size:12.5px;min-height:34px;margin-top:4px;font-variant-numeric:tabular-nums}
 </style></head><body>
 <h1>Wzrost wolumenu po spadku ceny</h1>
 <div class="mu">USA · przychód &gt; 2 mld USD · spadek &gt; 20% w 10 sesji · wolumen ≥ 2× średnia 50 dni · interwał dzienny, 2 lata</div>
 <div class="bar"><input id="q" placeholder="Szukaj tickera/nazwy">
 <select id="s"><option value="date">Najnowsze</option><option value="vol_ratio">Wolumen ×</option><option value="drop_pct">Największy spadek</option></select>
+<select id="vf"></select>
 <input type="file" id="f" accept=".json"></div>
 <div class="mu" id="m">Ładowanie results.json…</div><div class="grid" id="g"></div>
 <script>
 let E=[];
 const $=id=>document.getElementById(id);
+const fv=v=>v>=1e6?(v/1e6).toFixed(2)+' mln':v>=1e3?(v/1e3).toFixed(0)+' tys.':String(v);
+const fd=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(2,4);
+const stamp=g=>{if(!g)return'';if(g.length<=10)return g;const d=new Date(g);return isNaN(d)?g:d.toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'medium'})};
 function actionsUrl(){const h=location.hostname,p=location.pathname.split('/')[1];
  return h.endsWith('.github.io')&&p?`https://github.com/${h.split('.')[0]}/${p}/actions/workflows/scan.yml`:null}
 function load(j){E=j.events;const pct=j.coverage_pct??100;
- $('m').innerHTML=`Zdarzeń: ${j.count} · dane z ${j.generated} · realizacja: <b>${pct}%</b>${j.total?` (${j.total-(j.failed||[]).length} z ${j.total} spółek)`:''}`;
- if(pct<100){const u=actionsUrl();$('m').innerHTML+=u?` <button class="r" onclick="window.open('${u}','_blank')">Ponów</button> <span class="mu">(na stronie GitHub: Run workflow → retry = 1)</span>`:' · brakujące spółki: uruchom ponownie skaner z RETRY=1';}
- draw()}
-fetch('results.json').then(r=>r.json()).then(load).catch(()=>$('m').textContent='Wybierz plik results.json (wygenerowany przez scanner.py).');
+ let h=`Zdarzeń: ${j.count} · dane z ${stamp(j.generated)} · realizacja: <b>${pct}%</b>${j.total?` (${j.total-(j.failed||[]).length} z ${j.total} spółek)`:''}`;
+ if(pct<100){const u=actionsUrl();h+=u?` <button class="r" onclick="window.open('${u}','_blank')">Ponów</button> <span class="mu">(na GitHubie: Run workflow → retry = 1)</span>`:' · brakujące spółki: uruchom skaner z RETRY=1'}
+ $('m').innerHTML=h;draw()}
+fetch('results.json?'+Date.now()).then(r=>r.json()).then(load).catch(()=>$('m').textContent='Wybierz plik results.json (wygenerowany przez scanner.py).');
 $('f').onchange=e=>e.target.files[0].text().then(t=>load(JSON.parse(t)));
-$('q').oninput=$('s').onchange=draw;
+$('q').oninput=$('s').onchange=$('vf').onchange=draw;
 function chart(e){
- const c=e.close_series,v=e.volume_series,n=c.length,W=300,H=150,ph=100;
- const mn=Math.min(...c),mx=Math.max(...c),mv=Math.max(...v),x=i=>i*W/(n-1);
- const y=p=>ph-(p-mn)/(mx-mn||1)*(ph-6)-2;
- const bars=v.map((a,i)=>`<rect x="${x(i)-1}" y="${H-a/mv*45}" width="2.4" height="${a/mv*45}" fill="${i==e.event_index?'var(--dn)':'var(--vol)'}"/>`).join('');
- const pts=c.map((p,i)=>`${x(i)},${y(p)}`).join(' ');
- return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--fg)" stroke-width="1.5"/>${bars}<line x1="${x(e.event_index)}" x2="${x(e.event_index)}" y1="0" y2="${H}" stroke="var(--dn)" stroke-dasharray="3"/></svg>`}
+ const W=340,H=240,L=6,R=46,PT=8,PB=150,VT=158,VB=212,DY=232;
+ const c=e.close_series,v=e.volume_series,n=c.length;
+ const mn=Math.min(...c),mx=Math.max(...c),mv=Math.max(...v);
+ const x=k=>L+k*(W-L-R)/(n-1),y=p=>PB-(p-mn)/((mx-mn)||1)*(PB-PT),vy=a=>VB-a/mv*(VB-VT);
+ let g='';
+ for(let k=0;k<5;k++){const p=mn+(mx-mn)*k/4,yy=y(p);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" class="gl"/><text x="${W-R+4}" y="${yy+3}" class="tx">${p.toFixed(2)}</text>`}
+ for(let k=0;k<5;k++){const i=Math.round(k*(n-1)/4);g+=`<text x="${x(i)}" y="${DY}" class="tx" text-anchor="${k==0?'start':k==4?'end':'middle'}">${fd(e.dates[i])}</text>`}
+ g+=`<text x="${W-R+4}" y="${VT+8}" class="tx">${fv(mv)}</text><text x="${W-R+4}" y="${VB}" class="tx">0</text>`;
+ const bw=(W-L-R)/n*0.7;
+ g+=v.map((a,i)=>`<rect x="${x(i)-bw/2}" y="${vy(a)}" width="${bw}" height="${VB-vy(a)}" fill="${i==e.event_index?'var(--dn)':'var(--vol)'}"/>`).join('');
+ g+=`<polyline points="${c.map((p,i)=>x(i)+','+y(p)).join(' ')}" fill="none" stroke="var(--fg)" stroke-width="1.4"/>`;
+ g+=`<line class="cx" y1="${PT}" y2="${VB}" stroke="var(--dn)" stroke-dasharray="3"/><circle class="cd" r="3" fill="var(--dn)"/>`;
+ return `<svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg><div class="ro"></div>`}
+function wire(card,e){
+ const W=340,L=6,R=46,PT=8,PB=150,svg=card.querySelector('svg'),ro=card.querySelector('.ro');
+ const c=e.close_series,v=e.volume_series,n=c.length,mn=Math.min(...c),mx=Math.max(...c);
+ const x=k=>L+k*(W-L-R)/(n-1),y=p=>PB-(p-mn)/((mx-mn)||1)*(PB-PT);
+ const cx=svg.querySelector('.cx'),cd=svg.querySelector('.cd');
+ function show(k){cx.setAttribute('x1',x(k));cx.setAttribute('x2',x(k));cd.setAttribute('cx',x(k));cd.setAttribute('cy',y(c[k]));
+  const ch=k>0?(c[k]/c[k-1]-1)*100:null;
+  ro.innerHTML=`<b>${e.dates[k]}</b>${k==e.event_index?' · <span class="dn">dzień sygnału</span>':''}<br>zamknięcie <b>${c[k].toFixed(2)}</b>${ch!==null?` (${ch>0?'+':''}${ch.toFixed(1)}%)`:''} · wolumen <b>${fv(v[k])}</b>`}
+ svg.addEventListener('pointermove',ev=>{const r=svg.getBoundingClientRect();const px=(ev.clientX-r.left)/r.width*W;show(Math.max(0,Math.min(n-1,Math.round((px-L)/(W-L-R)*(n-1)))))});
+ svg.addEventListener('pointerleave',()=>show(e.event_index));
+ show(e.event_index)}
 function draw(){
  const q=$('q').value.toLowerCase(),k=$('s').value;
- const r=E.filter(e=>(e.ticker+e.name).toLowerCase().includes(q)).sort((a,b)=>k=='date'?b.date.localeCompare(a.date):k=='drop_pct'?a.drop_pct-b.drop_pct:b.vol_ratio-a.vol_ratio);
+ const base=E.filter(e=>(e.ticker+e.name).toLowerCase().includes(q));
+ const n3=base.filter(e=>e.vol_ratio>=3).length,n5=base.filter(e=>e.vol_ratio>=5).length,vf=$('vf'),cur=vf.value||'0';
+ vf.innerHTML=`<option value="0">Wolumen: wszystkie (${base.length})</option><option value="3">Wolumen ≥ 3× (${n3})</option><option value="5">Wolumen ≥ 5× (${n5})</option>`;vf.value=cur;
+ const th=+vf.value;
+ const r=base.filter(e=>e.vol_ratio>=th).sort((a,b)=>k=='date'?b.date.localeCompare(a.date):k=='drop_pct'?a.drop_pct-b.drop_pct:b.vol_ratio-a.vol_ratio);
  $('g').innerHTML=r.map(e=>`<div class="card"><div class="h"><span class="t"><a style="color:inherit" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=${e.ticker}&interval=D">${e.ticker}</a></span><span class="mu">${e.date}</span></div>
- <div class="mu">${e.name}</div><div><span class="dn">${e.drop_pct}%</span> w 10 sesji · wolumen <b>${e.vol_ratio}×</b></div>${chart(e)}</div>`).join('')}
+ <div class="mu">${e.name}</div><div><span class="dn">${e.drop_pct}%</span> w 10 sesji · wolumen <b>${e.vol_ratio}×</b></div>${chart(e)}</div>`).join('');
+ [...$('g').children].forEach((c,i)=>wire(c,r[i]))}
 </script></body></html>
